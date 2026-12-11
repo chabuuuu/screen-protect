@@ -9,7 +9,17 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer
+from PyQt6.QtCore import (
+    QBuffer,
+    QByteArray,
+    QEvent,
+    QIODevice,
+    QObject,
+    QPointF,
+    QRectF,
+    Qt,
+    QTimer,
+)
 from PyQt6.QtGui import (
     QColor,
     QFont,
@@ -65,6 +75,8 @@ class OverlayWindow(QWidget):
         # Triggered visual state
         self._meme_pixmap: QPixmap | None = None
         self._meme_movie: QMovie | None = None
+        self._meme_buffer: QBuffer | None = None
+        self._meme_bytes: QByteArray | None = None
         self._intruder_pixmap: QPixmap | None = None
         self._webcam_status_text = "📸 ĐANG CHỤP ẢNH THỦ PHẠM..."
         self._trigger_reason = ""
@@ -147,10 +159,19 @@ class OverlayWindow(QWidget):
         if self._meme_movie is not None:
             try:
                 self._meme_movie.stop()
+                self._meme_movie.setDevice(None)
                 self._meme_movie.deleteLater()
             except Exception:
                 pass
             self._meme_movie = None
+        if self._meme_buffer is not None:
+            try:
+                self._meme_buffer.close()
+                self._meme_buffer.deleteLater()
+            except Exception:
+                pass
+            self._meme_buffer = None
+        self._meme_bytes = None
         self._meme_pixmap = None
 
     def _load_meme(self, meme_path: Path | None) -> None:
@@ -158,9 +179,16 @@ class OverlayWindow(QWidget):
         if meme_path is None or not meme_path.exists():
             return
         if meme_path.suffix.lower() == ".gif":
-            movie = QMovie(str(meme_path), parent=self)
+            # Load via in-memory QBuffer so QMovie never holds an OS file lock (Windows)
+            raw = QByteArray(meme_path.read_bytes())
+            buf = QBuffer(self)
+            buf.setData(raw)
+            buf.open(QIODevice.OpenModeFlag.ReadOnly)
+            movie = QMovie(buf, b"gif", self)
             movie.frameChanged.connect(self.update)
             movie.start()
+            self._meme_bytes = raw
+            self._meme_buffer = buf
             self._meme_movie = movie
         else:
             pix = QPixmap(str(meme_path))
