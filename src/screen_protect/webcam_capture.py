@@ -7,7 +7,18 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QTimer, pyqtSignal
 from PyQt6.QtGui import QImage
-from PyQt6.QtMultimedia import QCamera, QImageCapture, QMediaCaptureSession, QMediaDevices
+
+try:
+    from PyQt6.QtMultimedia import (
+        QCamera,
+        QImageCapture,
+        QMediaCaptureSession,
+        QMediaDevices,
+    )
+    _HAS_QT_MULTIMEDIA = True
+except ImportError:
+    QCamera = QImageCapture = QMediaCaptureSession = QMediaDevices = None  # type: ignore[assignment,misc]
+    _HAS_QT_MULTIMEDIA = False
 
 
 class WebcamCapturer(QObject):
@@ -41,10 +52,13 @@ class WebcamCapturer(QObject):
         self._busy = True
         self._captured_done = False
 
-        try:
-            devices = QMediaDevices.videoInputs()
-        except Exception:
+        if not _HAS_QT_MULTIMEDIA:
             devices = []
+        else:
+            try:
+                devices = QMediaDevices.videoInputs()
+            except Exception:
+                devices = []
 
         if not devices:
             # Optional OpenCV fallback

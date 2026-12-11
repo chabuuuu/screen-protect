@@ -9,7 +9,11 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QUrl
 from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtMultimedia import QSoundEffect
+
+try:
+    from PyQt6.QtMultimedia import QSoundEffect
+except ImportError:
+    QSoundEffect = None  # type: ignore[assignment,misc]
 
 
 class AlarmPlayer(QObject):
@@ -33,7 +37,7 @@ class AlarmPlayer(QObject):
         self._init_qt_sound()
 
     def _init_qt_sound(self) -> None:
-        if QGuiApplication.platformName() == "offscreen":
+        if QSoundEffect is None or QGuiApplication.platformName() == "offscreen":
             return
         try:
             effect = QSoundEffect(self)

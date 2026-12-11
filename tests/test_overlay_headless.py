@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -24,6 +25,7 @@ from screen_protect.state_machine import TrapState, TrapStateMachine
 from screen_protect.ui_control import ControlWindow
 from screen_protect.ui_evidence import EvidenceDialog
 from screen_protect.ui_settings import SettingsDialog
+from screen_protect.webcam_capture import WebcamCapturer
 
 _APP = QApplication.instance() or QApplication(sys.argv[:1])
 
@@ -114,6 +116,25 @@ class OverlayHeadlessTests(unittest.TestCase):
             settings.close()
             evidence.close()
             ctrl.close()
+
+    def test_multimedia_missing_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            assets = ensure_default_assets(data_dir)
+
+            with patch("screen_protect.sound.QSoundEffect", None):
+                alarm = AlarmPlayer(assets["alarm"])
+                alarm.start_alarm()
+                alarm.stop_alarm()
+
+            with patch("screen_protect.webcam_capture._HAS_QT_MULTIMEDIA", False):
+                cam = WebcamCapturer()
+                unavailable = []
+                cam.capture_unavailable.connect(lambda msg: unavailable.append(msg))
+                with patch.object(cam, "_try_opencv_fallback", return_value=False):
+                    cam.capture_to(data_dir / "shot.jpg")
+                self.assertEqual(len(unavailable), 1)
+                cam.cleanup()
 
 
 if __name__ == "__main__":

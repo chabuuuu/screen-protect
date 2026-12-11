@@ -10,8 +10,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QThread, pyqtSignal, pyqtSlot
-from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage, QDBusObjectPath
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
+
+try:
+    from PyQt6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+    _HAS_QT_DBUS = True
+except ImportError:
+    QDBusConnection = QDBusInterface = QDBusMessage = None  # type: ignore[assignment,misc]
+    _HAS_QT_DBUS = False
 
 from screen_protect.config import AppConfig
 
@@ -149,23 +155,24 @@ def get_system_idle_seconds() -> float | None:
             return None
 
     # Linux: try D-Bus ScreenSaver / Mutter IdleMonitor, then X11 XScreenSaver
-    try:
-        bus = QDBusConnection.sessionBus()
-        if bus.isConnected():
-            targets = [
-                ("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetSessionIdleTime"),
-                ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", "GetSessionIdleTime"),
-                ("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", "org.gnome.Mutter.IdleMonitor", "GetIdletime"),
-            ]
-            for service, path, iface_name, method in targets:
-                iface = QDBusInterface(service, path, iface_name, bus)
-                if iface.isValid():
-                    reply = iface.call(method)
-                    if reply.type() == QDBusMessage.MessageType.ReplyMessage and reply.arguments():
-                        ms = float(reply.arguments()[0])
-                        return max(0.0, ms / 1000.0)
-    except Exception:
-        pass
+    if _HAS_QT_DBUS:
+        try:
+            bus = QDBusConnection.sessionBus()
+            if bus.isConnected():
+                targets = [
+                    ("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetSessionIdleTime"),
+                    ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver", "GetSessionIdleTime"),
+                    ("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core", "org.gnome.Mutter.IdleMonitor", "GetIdletime"),
+                ]
+                for service, path, iface_name, method in targets:
+                    iface = QDBusInterface(service, path, iface_name, bus)
+                    if iface.isValid():
+                        reply = iface.call(method)
+                        if reply.type() == QDBusMessage.MessageType.ReplyMessage and reply.arguments():
+                            ms = float(reply.arguments()[0])
+                            return max(0.0, ms / 1000.0)
+        except Exception:
+            pass
 
     if os.environ.get("DISPLAY"):
         try:
@@ -392,84 +399,6 @@ class GlobalHotkeyManager(QObject):
             return True
         except Exception:
             return False
-
-    def _try_start_wayland_portal(self) -> bool:
-        try:
-            bus = QDBusConnection.sessionBus()
-            if not bus.isConnected():
-                return False
-            iface = QDBusInterface(
-                "org.freedesktop.portal.Desktop",
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.portal.GlobalShortcuts",
-                bus,
-            )
-            if not iface.isValid():
-                return False
-
-            bus.connect(
-                "org.freedesktop.portal.Desktop",
-                "/org/freedesktop/portal/desktop",
-                "org.freedesktop.portal.GlobalShortcuts",
-                "Activated",
-                self._on_portal_activated,
-            )
-
-            token = f"sp_{os.getpid()}"
-            reply = iface.call(
-                "CreateSession",
-                {"session_handle_token": token, "handle_token": f"req_{token}"},
-            )
-            if reply.type() == QDBusMessage.MessageType.ErrorMessage:
-                return False
-
-            # Request handle returned; actual session path may vary by portal
-            sender_part = bus.baseService().lstrip(":").replace(".", "_")
-            session_path = f"/org/freedesktop/portal/desktop/session/{sender_part}/{token}"
-            self._portal_session_handle = session_path
-
-            shortcuts = [
-                (
-                    "arm_trap",
-                    {
-                        "description": "Screen Protect - Gài bẫy màn hình",
-                        "preferred_trigger": self.config.arm_hotkey.upper().replace("CTRL", "CTRL"),
-                    },
-                )
-            ]
-            if self.config.secret_disarm_hotkey_enabled:
-                shortcuts.append(
-                    (
-                        "disarm_trap",
-                        {
-                            "description": "Screen Protect - Tắt bẫy bí mật",
-                            "preferred_trigger": self.config.secret_disarm_hotkey.upper(),
-                        },
-                    )
-                )
-
-            iface.call(
-                "BindShortcuts",
-                QDBusObjectPath(session_path),
-                shortcuts,
-                "",
-                {"handle_token": f"bind_{token}"},
-            )
-            self.portal_active = True
-            return True
-        except Exception:
-            self.portal_active = False
-            return False
-
-    @pyqtSlot(QDBusMessage)
-    def _on_portal_activated(self, msg: QDBusMessage) -> None:
-        args = msg.arguments()
-        if len(args) >= 2:
-            shortcut_id = str(args[1])
-            if shortcut_id == "arm_trap":
-                self.arm_activated.emit()
-            elif shortcut_id == "disarm_trap":
-                self.disarm_activated.emit()
 
 
 def get_launcher_command() -> str:
