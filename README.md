@@ -1,5 +1,3 @@
-🌐 **Language:** **English** | **[Tiếng Việt](README.vi.md)**
-
 # 🛡️ Screen Protect — Honeypot Screen Lock
 
 [![CI](https://github.com/chabuuuu/screen-protect/actions/workflows/ci.yml/badge.svg)](https://github.com/chabuuuu/screen-protect/actions/workflows/ci.yml)
@@ -35,7 +33,7 @@ stateDiagram-v2
 ## ✨ Key Features
 
 - **Stealth Multi-Monitor Transparent Overlay**: Covers every connected display (including hot-plugged monitors) with an imperceptible capture shield (`alpha=3` on Linux/Windows, `alpha=14` on macOS so the OS never passes clicks through) plus configurable mouse jitter tolerance (`15px` default) to prevent false triggers from desk vibrations.
-- **Instant Meme Wall (`"TÔI BIẾT BẠN LÀ AI"`) + Police Siren**: Any unauthorized interaction switches the glass shield into a flashing red/blue forensic meme wall with screen-shake, rotating static images + animated `.gif` memes (4 built-in procedural assets included), and a toggleable `alarm.wav` siren.
+- **Instant Meme Wall ("I KNOW WHO YOU ARE") + Police Siren**: Any unauthorized interaction switches the glass shield into a flashing red/blue forensic meme wall with customizable headline text, screen-shake, rotating static images + animated `.gif` memes (4 built-in procedural assets included), and a toggleable `alarm.wav` siren.
 - **Ghost Passcode & Secret Disarm Hotkey**:
   - **Untampered (`ARMED`)**: Type your secret Ghost Passcode (default `kame`) and the shield vanishes silently without ever showing a meme.
   - **Already Triggered (`TRIGGERED`)**: Type your Ghost Passcode (matched as a rolling suffix without incrementing the tamper counter) or press your secret hotkey (`Ctrl+Alt+Shift+U`) to disarm and inspect the incident.
@@ -106,7 +104,7 @@ Screen Protect uses a single-instance `QLocalServer` daemon. Calling CLI command
 | `--arm-instant` | Arm immediately with zero countdown |
 | `--disarm` | Disarm an active trap or warning screen |
 | `--demo` | Trigger an instant Demo preview (Meme + Webcam + Siren) |
-| `--evidence` | Open the Evidence Gallery (*Hồ sơ kẻ gian*) |
+| `--evidence` | Open the Evidence Gallery |
 | `--settings` | Open the tabbed Settings dialog |
 | `--status` | Print live daemon JSON status (`state`, `unread_incidents`, `pid`, etc.) |
 | `--quit` | Shut down the background daemon cleanly |

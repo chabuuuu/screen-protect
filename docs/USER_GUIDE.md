@@ -80,7 +80,7 @@ Screen Protect has two independent secret unlock mechanisms so you never trap yo
 
 ## 3. Configuration Reference (`config.json`)
 
-All settings can be edited in **⚙️ Cài đặt (Settings)** or directly in `config.json`.
+All settings can be edited in the **Settings** dialog (`screen-protect --settings`) or directly in `config.json`.
 
 ### Data Directory Locations
 
@@ -103,8 +103,8 @@ All settings can be edited in **⚙️ Cài đặt (Settings)** or directly in `
 | `passcode_timeout_sec` | `float` | `2.0` | `0.5` – `10.0` seconds between passcode characters |
 | `grace_period_sec` | `float` | `2.0` | `0.0` – `15.0` seconds countdown before stealth glass locks |
 | `mouse_threshold_px` | `int` | `15` | `3` – `200` pixels before mouse motion triggers trap |
-| `warning_title` | `string` | `"TÔI BIẾT BẠN LÀ AI"` | Main headline on triggered overlay |
-| `warning_subtitle` | `string` | `"Mọi hành vi táy máy của bạn đã bị ghi lại!"` | Subtitle below headline |
+| `warning_title` | `string` | Built-in localized headline | Built-in localized "I KNOW WHO YOU ARE" headline (fully customizable) |
+| `warning_subtitle` | `string` | Built-in subtitle | Built-in warning subtitle (fully customizable) |
 | `memes_dir` | `string` | `""` | Custom memes folder; empty uses `<data_dir>/memes` |
 | `sound_enabled` | `bool` | `true` | Play looping siren on trigger |
 | `sound_volume` | `float` | `0.75` | `0.0` – `1.0` audio volume |
@@ -128,7 +128,7 @@ All settings can be edited in **⚙️ Cài đặt (Settings)** or directly in `
 
 ---
 
-## 5. Evidence Gallery (*Hồ Sơ Kẻ Gian*)
+## 5. Evidence Gallery
 
 Every trigger creates a record in `<data_dir>/evidence/incidents.json` and saves the captured photo (if available) under `<data_dir>/evidence/photos/`.
 - When you disarm after an intrusion, Screen Protect shows a tray alert and quick popup to open the gallery.
@@ -142,7 +142,7 @@ Every trigger creates a record in `<data_dir>/evidence/incidents.json` and saves
    - The repo launcher (`./screen-protect`) automatically falls back to `/usr/bin/python3` if `PyQt6` isn't installed in your active `PATH` Python, and `--install` pins `~/.local/bin/screen-protect` to the verified Python binary.
 2. **Wayland global hotkey doesn't fire when pressed**
    - Wayland compositors ignore background X11-style hotkey hooks. Bind `~/.local/bin/screen-protect --arm` in your DE/compositor settings, or on KDE Plasma re-run `--install` and check **System Settings → Shortcuts → Screen Protect**.
-3. **Webcam shows "Không tìm thấy Webcam" or black photo**
+3. **Webcam is not detected or captures a black photo**
    - Verify no other video call app holds exclusive camera access, and ensure `webcam_enabled` is `true`. On Linux V4L2, confirm your user is in the `video` group (`groups $USER`). On macOS, check Camera privacy permissions.
 4. **Bluetooth auto-arm triggers while still at desk**
    - Lower `bluetooth_rssi_threshold` (e.g., from `-78` to `-88` dBm) in Settings, or use System Idle Auto-Arm if your phone sleeps its Bluetooth connection aggressively.

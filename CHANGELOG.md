@@ -14,4 +14,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Auto-Arm Monitors (`platform_ops.py`, `bluetooth_monitor.py`)**: Cross-platform system idle detection and Bluetooth RSSI/disconnection proximity monitor.
 - **Control Center, Settings & System Tray (`ui_control.py`, `ui_settings.py`, `app.py`)**: Single-instance `QLocalServer` IPC daemon, tray controls, and tabbed configuration UI.
 - **Cross-Platform System Installer & CLI (`installer.py`, `cli.py`)**: `--install`, `--uninstall`, `--background`, `--arm`, `--arm-instant`, `--disarm`, `--demo`, `--evidence`, `--settings`, `--status`, `--quit`, plus Linux desktop env bootstrap and Conda-safe launcher fallback.
-- **Full Documentation & Test Suite (`tests/`, `docs/`, `README.md`, `README.vi.md`)**: 14 automated unit, headless GUI, installer, and IPC tests.
+- **Full Documentation & Test Suite (`tests/`, `docs/`, `README.md`)**: 14 automated unit, headless GUI, installer, and IPC tests.
+- **Procedural Default Memes (`assets_gen.py`)**: Note: default generated meme assets include 3 PNG memes and 1 animated GIF.

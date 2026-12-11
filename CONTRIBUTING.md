@@ -38,5 +38,5 @@ Contributions, bug reports, custom meme packs, and platform improvements are ver
 
 - [ ] Added or updated unit/integration tests under `tests/` for your change.
 - [ ] All tests pass under `QT_QPA_PLATFORM=offscreen PYTHONPATH=src python3 -m unittest discover -s tests -v`.
-- [ ] Updated `README.md` / `README.vi.md` / `docs/` if CLI flags, config keys, or shortcuts changed.
+- [ ] Updated `README.md` or `docs/` if CLI flags, config keys, or shortcuts changed.
 - [ ] No hardcoded personal paths, credentials, or local artifacts (`__pycache__`, `evidence/`).
