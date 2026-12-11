@@ -1,0 +1,6 @@
+PyQt6>=6.5.0
+Pillow>=10.0.0
+# Optional for global hotkeys on X11 / macOS:
+# pynput>=1.7.6
+# Optional webcam fallback if QtMultimedia finds no camera:
+# opencv-python>=4.8.0

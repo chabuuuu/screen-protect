@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screen-protect"
+version = "1.0.0"
+description = "Cross-platform Honeypot Screen Lock (Linux, macOS, Windows) — catch nosy coworkers with a stealth transparent overlay, memes, webcam capture, and OS lock fallback."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "Ha Phu Thinh"},
+]
+keywords = [
+    "screen-lock",
+    "honeypot",
+    "security",
+    "pyqt6",
+    "prank",
+    "desktop",
+    "cross-platform",
+    "wayland",
+]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: X11 Applications :: Qt",
+    "Environment :: MacOS X",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Desktop Environment",
+    "Topic :: Security",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "PyQt6>=6.5.0",
+    "Pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+hotkeys = ["pynput>=1.7.6"]
+webcam-fallback = ["opencv-python>=4.8.0"]
+
+[project.scripts]
+screen-protect = "screen_protect.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/chabuuuu/screen-protect"
+Repository = "https://github.com/chabuuuu/screen-protect"
+Documentation = "https://github.com/chabuuuu/screen-protect/tree/main/docs"
+"Bug Tracker" = "https://github.com/chabuuuu/screen-protect/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]

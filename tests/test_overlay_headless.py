@@ -1,0 +1,120 @@
+"""Headless GUI rendering and event-flow tests for OverlayManager."""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PyQt6.QtCore import QPointF, Qt
+from PyQt6.QtGui import QColor, QImage, QKeyEvent, QMouseEvent, QPixmap
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
+
+from screen_protect.assets_gen import ensure_default_assets
+from screen_protect.config import AppConfig, ConfigManager
+from screen_protect.evidence import EvidenceStore
+from screen_protect.overlay import OverlayManager
+from screen_protect.sound import AlarmPlayer
+from screen_protect.state_machine import TrapState, TrapStateMachine
+from screen_protect.ui_control import ControlWindow
+from screen_protect.ui_evidence import EvidenceDialog
+from screen_protect.ui_settings import SettingsDialog
+
+_APP = QApplication.instance() or QApplication(sys.argv[:1])
+
+
+class OverlayHeadlessTests(unittest.TestCase):
+    def test_armed_trigger_mugshot_and_passcode_unlock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            ensure_default_assets(data_dir)
+            cfg = AppConfig(
+                ghost_passcode="kame",
+                grace_period_sec=0.0,
+                webcam_enabled=True,
+                lock_os_on_tamper=False,
+                lock_os_on_focus_loss=False,
+            )
+            sm = TrapStateMachine(cfg)
+            mgr = OverlayManager(sm, cfg, data_dir / "memes")
+
+            sm.state_changed.connect(
+                lambda st, r: (
+                    mgr.show_armed_overlays()
+                    if st == TrapState.ARMED
+                    else (mgr.hide_all() if st == TrapState.DISARMED else None)
+                )
+            )
+            sm.triggered.connect(lambda r: mgr.show_triggered_overlays(r))
+
+            try:
+                sm.arm(instant=True)
+                self.assertEqual(sm.state, TrapState.ARMED)
+                self.assertGreaterEqual(len(mgr.windows), 1)
+                win = mgr.windows[0]
+                QTest.qWait(40)
+                armed_grab = win.grab()
+                self.assertFalse(armed_grab.isNull())
+
+                # Inject synthetic mouse click onto overlay -> TRIGGERED
+                click_ev = QMouseEvent(
+                    QMouseEvent.Type.MouseButtonPress,
+                    QPointF(100, 100),
+                    QPointF(100, 100),
+                    Qt.MouseButton.LeftButton,
+                    Qt.MouseButton.LeftButton,
+                    Qt.KeyboardModifier.NoModifier,
+                )
+                QApplication.sendEvent(win, click_ev)
+                self.assertEqual(sm.state, TrapState.TRIGGERED)
+
+                # Inject synthetic webcam QImage and verify triggered render
+                fake_cam = QImage(320, 240, QImage.Format.Format_RGB32)
+                fake_cam.fill(QColor("#2563eb"))
+                mgr.set_intruder_photo(QPixmap.fromImage(fake_cam), "📸 ĐÃ CHỤP!")
+                QTest.qWait(50)
+                trig_grab = win.grab()
+                self.assertFalse(trig_grab.isNull())
+
+                # Type ghost passcode 'kame' directly into overlay window -> DISARMED
+                for ch in "kame":
+                    key = getattr(Qt.Key, f"Key_{ch.upper()}")
+                    kev = QKeyEvent(
+                        QKeyEvent.Type.KeyPress,
+                        int(key),
+                        Qt.KeyboardModifier.NoModifier,
+                        ch,
+                    )
+                    QApplication.sendEvent(win, kev)
+
+                self.assertEqual(sm.state, TrapState.DISARMED)
+                self.assertEqual(len(mgr.windows), 0)
+            finally:
+                mgr.hide_all()
+
+    def test_dialogs_and_control_window_instantiate(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            assets = ensure_default_assets(data_dir)
+            cfg_mgr = ConfigManager(data_dir)
+            store = EvidenceStore(data_dir)
+            store.start_incident("Test trigger")
+            alarm = AlarmPlayer(assets["alarm"])
+
+            ctrl = ControlWindow()
+            ctrl.refresh_status(TrapState.DISARMED, cfg_mgr.config, 1, "CLI")
+            settings = SettingsDialog(cfg_mgr, alarm)
+            evidence = EvidenceDialog(store)
+            self.assertEqual(evidence.list_widget.count(), 1)
+            settings.close()
+            evidence.close()
+            ctrl.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
