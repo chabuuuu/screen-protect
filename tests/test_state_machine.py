@@ -119,6 +119,33 @@ class TrapStateMachineTests(unittest.TestCase):
         sm.handle_key_press(int(Qt.Key.Key_U), mods, "")
         self.assertEqual(sm.state, TrapState.DISARMED)
 
+    def test_configured_lock_hotkey_requests_lock_after_warning(self) -> None:
+        sm = self._make_sm(os_lock_hotkey="Command+Ctrl+Q")
+        events = []
+        sm.triggered.connect(lambda _: events.append("trigger"))
+        sm.os_lock_requested.connect(lambda _: events.append("lock"))
+
+        sm.arm(instant=True)
+        for ch in "kame":
+            key = getattr(Qt.Key, f"Key_{ch.upper()}")
+            sm.handle_key_press(int(key), Qt.KeyboardModifier.NoModifier, ch)
+        self.assertEqual(sm.state, TrapState.DISARMED)
+        self.assertEqual(events, [])
+
+        sm.arm(instant=True)
+        sm.handle_key_press(int(Qt.Key.Key_X), Qt.KeyboardModifier.NoModifier, "x")
+        self.assertEqual(events, ["trigger"])
+        sm.handle_key_press(int(Qt.Key.Key_Y), Qt.KeyboardModifier.NoModifier, "y")
+        self.assertEqual(sm.state, TrapState.TRIGGERED)
+        self.assertEqual(events, ["trigger", "lock"])
+
+        sm.force_disarm()
+        sm.arm(instant=True)
+        sm.handle_mouse_click()
+        self.assertEqual(events, ["trigger", "lock", "trigger"])
+        sm.handle_mouse_click()
+        self.assertEqual(events, ["trigger", "lock", "trigger", "lock"])
+
     def test_rolling_suffix_in_triggered_and_os_lock_escalation(self) -> None:
         sm = self._make_sm(max_tamper_attempts=4)
         os_locks = []

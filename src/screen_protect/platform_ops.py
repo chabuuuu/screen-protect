@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,8 +46,99 @@ def ensure_linux_desktop_env() -> None:
         os.environ["WAYLAND_DISPLAY"] = "wayland-0"
 
 
-def lock_os_screen() -> bool:
-    """Lock the real operating system session immediately."""
+def parse_os_lock_hotkey(hotkey: str) -> tuple[tuple[str, ...], str] | None:
+    """Parse physical modifier names and one ASCII letter or digit."""
+    aliases = {
+        "ctrl": "ctrl", "control": "ctrl",
+        "alt": "alt", "option": "alt", "opt": "alt",
+        "shift": "shift",
+        "cmd": "meta", "command": "meta", "win": "meta",
+        "windows": "meta", "super": "meta", "meta": "meta",
+    }
+    raw = hotkey.strip().lower()
+    parts = [part.strip() for part in raw.split("+")] if "+" in raw else raw.split()
+    if len(parts) < 2 or not re.fullmatch(r"[a-z0-9]", parts[-1]):
+        return None
+    if any(part not in aliases for part in parts[:-1]):
+        return None
+    modifiers = tuple(aliases[part] for part in parts[:-1])
+    if len(set(modifiers)) != len(modifiers):
+        return None
+    return tuple(sorted(modifiers)), parts[-1]
+
+
+def os_lock_hotkey_conflicts(hotkey: str, *app_hotkeys: str) -> bool:
+    parsed = parse_os_lock_hotkey(hotkey)
+    if parsed is None:
+        return False
+    candidates = {parsed}
+    if sys.platform == "darwin":
+        # Qt PortableText swaps Ctrl and Meta on macOS; global hotkeys use physical names.
+        modifiers, key = parsed
+        swap = {"ctrl": "meta", "meta": "ctrl"}
+        candidates.add((tuple(sorted(swap.get(m, m) for m in modifiers)), key))
+    return any(parse_os_lock_hotkey(hotkey) in candidates for hotkey in app_hotkeys)
+
+
+def _send_os_lock_hotkey(modifiers: tuple[str, ...], key: str) -> bool:
+    try:
+        if sys.platform == "win32":
+            from pynput.keyboard import Controller, Key  # type: ignore[import-not-found]
+
+            keys = {"ctrl": Key.ctrl, "alt": Key.alt, "shift": Key.shift, "meta": Key.cmd}
+            keyboard = Controller()
+            with keyboard.pressed(*(keys[modifier] for modifier in modifiers)):
+                keyboard.tap(key)
+            return True
+
+        if sys.platform == "darwin":
+            names = {"ctrl": "control", "alt": "option", "shift": "shift", "meta": "command"}
+            flags = ", ".join(f"{names[modifier]} down" for modifier in modifiers)
+            script = f'tell application "System Events" to keystroke "{key}" using {{{flags}}}'
+            command = ["osascript", "-e", script]
+        elif (
+            sys.platform.startswith("linux")
+            and os.environ.get("DISPLAY")
+            and not os.environ.get("WAYLAND_DISPLAY")
+            and os.environ.get("XDG_SESSION_TYPE") != "wayland"
+        ):
+            names = {"ctrl": "ctrl", "alt": "alt", "shift": "shift", "meta": "Super"}
+            chord = "+".join([*(names[modifier] for modifier in modifiers), key])
+            command = ["xdotool", "key", "--clearmodifiers", chord]
+        else:
+            return False
+
+        return subprocess.run(
+            command, timeout=3, check=False,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode == 0
+    except Exception:
+        return False
+
+
+def _lock_macos_session() -> bool:
+    """Invoke the macOS session lock without synthesizing keystrokes."""
+    try:
+        login = ctypes.CDLL("/System/Library/PrivateFrameworks/login.framework/Versions/A/login")
+        lock_screen = login.SACLockScreenImmediate
+        lock_screen.argtypes = []
+        lock_screen.restype = ctypes.c_int32
+        return lock_screen() == 0
+    except (OSError, AttributeError):
+        return False
+
+
+def lock_os_screen(hotkey: str = "") -> bool:
+    """Send the configured shortcut, falling back to the platform lock command."""
+    parsed = parse_os_lock_hotkey(hotkey)
+    use_native_windows_lock = sys.platform == "win32" and parsed == (("meta",), "l")
+    use_native_macos_lock = sys.platform == "darwin" and parsed == (("ctrl", "meta"), "q")
+    if use_native_macos_lock and _lock_macos_session():
+        return True
+    if parsed is not None and not use_native_windows_lock and not use_native_macos_lock:
+        if _send_os_lock_hotkey(*parsed):
+            return True
+
     if sys.platform == "win32":
         try:
             res = ctypes.windll.user32.LockWorkStation()
@@ -55,6 +147,8 @@ def lock_os_screen() -> bool:
             return False
 
     if sys.platform == "darwin":
+        if not use_native_macos_lock and _lock_macos_session():
+            return True
         commands = [
             [
                 "/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession",
@@ -65,7 +159,6 @@ def lock_os_screen() -> bool:
                 "-e",
                 'tell application "System Events" to keystroke "q" using {control down, command down}',
             ],
-            ["pmset", "displaysleepnow"],
         ]
         for cmd in commands:
             if Path(cmd[0]).exists() or shutil.which(cmd[0]):

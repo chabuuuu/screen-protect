@@ -253,19 +253,28 @@ class TrapStateMachine(QObject):
             "os_locked": self._os_locked_in_incident,
         }
 
-    def _record_tamper(self, desc: str) -> None:
+    def _request_os_lock(self, reason: str) -> None:
+        if not self._os_locked_in_incident:
+            self._os_locked_in_incident = True
+            self.os_lock_requested.emit(reason)
+
+    def allow_os_lock_retry(self) -> None:
+        """Allow another request when the platform could not dispatch the lock."""
+        self._os_locked_in_incident = False
+
+    def _record_tamper(self, desc: str, *, lock_with_shortcut: bool = False) -> None:
         self._tamper_count += 1
         self._tamper_history.append(desc)
         self.tamper_attempt.emit(
             self._tamper_count, self.config.max_tamper_attempts, desc
         )
-        if (
+        if lock_with_shortcut and self.config.os_lock_hotkey:
+            self._request_os_lock(desc)
+        elif (
             self.config.lock_os_on_tamper
             and self._tamper_count >= self.config.max_tamper_attempts
-            and not self._os_locked_in_incident
         ):
-            self._os_locked_in_incident = True
-            self.os_lock_requested.emit("Vượt quá số lần cố bấm phá bẫy")
+            self._request_os_lock("Vượt quá số lần cố bấm phá bẫy")
 
     def handle_key_press(
         self, key: int, modifiers: Qt.KeyboardModifier, text: str = ""
@@ -332,10 +341,10 @@ class TrapStateMachine(QObject):
 
             # Only count as tamper if the key is NOT part of an active passcode prefix
             if self._triggered_prefix == "":
-                self._record_tamper(f"Bấm phím {_describe_key(key, text)}")
+                self._record_tamper(f"Bấm phím {_describe_key(key, text)}", lock_with_shortcut=True)
         else:
             self._triggered_prefix = ""
-            self._record_tamper(f"Bấm phím {_describe_key(key, text)}")
+            self._record_tamper(f"Bấm phím {_describe_key(key, text)}", lock_with_shortcut=True)
 
     def handle_mouse_click(self, button_name: str = "chuột") -> None:
         """Process a mouse click in ARMED or TRIGGERED state."""
@@ -343,7 +352,7 @@ class TrapStateMachine(QObject):
             self._trigger(f"Click {button_name}")
         elif self.state == TrapState.TRIGGERED:
             self._triggered_prefix = ""
-            self._record_tamper(f"Click {button_name}")
+            self._record_tamper(f"Click {button_name}", lock_with_shortcut=True)
 
     def handle_wheel(self) -> None:
         """Process a scroll wheel event in ARMED or TRIGGERED state."""
@@ -371,10 +380,5 @@ class TrapStateMachine(QObject):
         """Process focus loss (Alt+Tab / Meta / Ctrl+Alt+Del)."""
         if self.state == TrapState.ARMED:
             self._trigger("Cố chuyển cửa sổ (Alt+Tab / Phím hệ thống)")
-            if self.config.lock_os_on_focus_loss and not self._os_locked_in_incident:
-                self._os_locked_in_incident = True
-                self.os_lock_requested.emit("Cố thoát lớp phủ bằng phím hệ thống")
-        elif self.state == TrapState.TRIGGERED:
-            if self.config.lock_os_on_focus_loss and not self._os_locked_in_incident:
-                self._os_locked_in_incident = True
-                self.os_lock_requested.emit("Cửa sổ bẫy bị mất focus")
+        elif self.state == TrapState.TRIGGERED and self.config.lock_os_on_focus_loss:
+            self._request_os_lock("Cửa sổ bẫy bị mất focus")

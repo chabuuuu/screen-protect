@@ -94,6 +94,13 @@ class OverlayWindow(QWidget):
         if self.windowHandle() is not None:
             self.windowHandle().setScreen(self.target_screen)
 
+    def _show_over_screen(self) -> None:
+        if sys.platform == "darwin":
+            # Native fullscreen moves the overlay into an empty Space on macOS.
+            self.show()
+        else:
+            self.showFullScreen()
+
     def show_armed(self) -> None:
         self._stop_media()
         self._allow_close = False
@@ -102,7 +109,7 @@ class OverlayWindow(QWidget):
         self._intruder_pixmap = None
         self._anim_timer.stop()
         self.bind_to_screen()
-        self.showFullScreen()
+        self._show_over_screen()
         self.raise_()
         if self.is_primary:
             self.activateWindow()
@@ -129,7 +136,7 @@ class OverlayWindow(QWidget):
         self._shake_until = time.monotonic() + 1.0
         self.bind_to_screen()
         if not self.isVisible():
-            self.showFullScreen()
+            self._show_over_screen()
         self.raise_()
         if self.is_primary:
             self.activateWindow()
@@ -210,6 +217,8 @@ class OverlayWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         event.accept()
+        if event.isAutoRepeat():
+            return
         self.manager.state_machine.handle_key_press(
             int(event.key()),
             event.modifiers(),
@@ -252,6 +261,8 @@ class OverlayWindow(QWidget):
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.WindowDeactivate:
             self.manager.schedule_focus_check()
+        elif event.type() == QEvent.Type.WindowActivate:
+            self.manager.reset_focus_loss()
         super().changeEvent(event)
 
     # ---- Painting ----
@@ -506,6 +517,7 @@ class OverlayManager(QObject):
         self._current_reason: str = ""
         self._last_meme_path: Path | None = None
 
+        self._focus_loss_handled = False
         self._focus_timer = QTimer(self)
         self._focus_timer.setSingleShot(True)
         self._focus_timer.setInterval(80)
@@ -515,6 +527,7 @@ class OverlayManager(QObject):
         if app is not None:
             app.screenAdded.connect(self._on_screens_changed)
             app.screenRemoved.connect(self._on_screens_changed)
+            app.applicationStateChanged.connect(self._on_application_state_changed)
 
     def update_config(self, config: AppConfig, memes_dir: Path) -> None:
         self.config = config
@@ -584,9 +597,17 @@ class OverlayManager(QObject):
 
     def hide_all(self) -> None:
         self._focus_timer.stop()
+        self.reset_focus_loss()
         for win in self.windows:
             win.close_safely()
         self.windows.clear()
+
+    def _on_application_state_changed(self, state: Qt.ApplicationState) -> None:
+        if state != Qt.ApplicationState.ApplicationActive:
+            self.schedule_focus_check()
+
+    def reset_focus_loss(self) -> None:
+        self._focus_loss_handled = False
 
     def schedule_focus_check(self) -> None:
         if self.state_machine.state in (TrapState.ARMED, TrapState.TRIGGERED):
@@ -596,10 +617,14 @@ class OverlayManager(QObject):
     def _check_focus_lost(self) -> None:
         if self.state_machine.state not in (TrapState.ARMED, TrapState.TRIGGERED):
             return
-        if QGuiApplication.platformName() == "offscreen":
+        if self._focus_loss_handled or QGuiApplication.platformName() == "offscreen":
             return
         active = QApplication.activeWindow()
-        if active not in self.windows:
+        if (
+            QGuiApplication.applicationState() != Qt.ApplicationState.ApplicationActive
+            or active not in self.windows
+        ):
+            self._focus_loss_handled = True
             self.state_machine.handle_focus_lost()
             for win in self.windows:
                 if win.isVisible():

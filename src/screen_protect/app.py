@@ -21,6 +21,7 @@ from screen_protect.platform_ops import (
     GlobalHotkeyManager,
     get_system_idle_seconds,
     lock_os_screen,
+    os_lock_hotkey_conflicts,
 )
 from screen_protect.sound import AlarmPlayer
 from screen_protect.state_machine import TrapState, TrapStateMachine
@@ -377,8 +378,17 @@ class ScreenProtectApp(QObject):
             self.evidence_store.append_tamper(
                 self._active_incident_id, f"KÍCH HOẠT KHÓA OS: {reason}"
             )
+        hotkey = self.cfg.os_lock_hotkey
+        if os_lock_hotkey_conflicts(
+            hotkey,
+            self.cfg.arm_hotkey,
+            self.cfg.secret_disarm_hotkey if self.cfg.secret_disarm_hotkey_enabled else "",
+        ):
+            hotkey = ""
+        if not lock_os_screen(hotkey):
+            self.state_machine.allow_os_lock_retry()
+        elif self._active_incident_id is not None:
             self.evidence_store.mark_os_locked(self._active_incident_id)
-        lock_os_screen()
 
     def _on_disarmed_cleanly(self) -> None:
         self._active_incident_id = None

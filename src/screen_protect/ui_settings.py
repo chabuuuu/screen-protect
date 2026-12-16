@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import replace
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtCore import QEvent, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QGuiApplication
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -31,7 +32,11 @@ from screen_protect.assets_gen import list_meme_files
 from screen_protect.bluetooth_monitor import scan_bluetooth_devices
 from screen_protect.config import AppConfig, ConfigManager
 from screen_protect.installer import install_system_integration
-from screen_protect.platform_ops import get_launcher_command
+from screen_protect.platform_ops import (
+    get_launcher_command,
+    os_lock_hotkey_conflicts,
+    parse_os_lock_hotkey,
+)
 from screen_protect.sound import AlarmPlayer
 
 
@@ -225,11 +230,77 @@ class SettingsDialog(QDialog):
         form.addRow("Khóa OS sau:", self.sp_max_tamper)
 
         self.chk_lock_focus = QCheckBox(
-            "Tự khóa OS ngay nếu bị Alt+Tab / Meta / mất focus lớp phủ"
+            "Khóa OS nếu tiếp tục chuyển ứng dụng sau cảnh báo"
         )
         form.addRow("Chống Alt+Tab:", self.chk_lock_focus)
 
+        self.ed_os_lock_hotkey = QLineEdit()
+        self.ed_os_lock_hotkey.setPlaceholderText("Command+Ctrl+Q, Win+L hoặc Super+L")
+        self.ed_os_lock_hotkey.setToolTip(
+            "Khóa hệ điều hành nếu bấm sai phím hoặc click sau cảnh báo."
+            " Để trống để dùng ngưỡng khóa ở trên."
+        )
+        self.btn_record_os_lock_hotkey = QPushButton("Ghi phím")
+        self.btn_record_os_lock_hotkey.clicked.connect(self._start_os_lock_recording)
+        self._recording_os_lock_hotkey = False
+        self.ed_os_lock_hotkey.installEventFilter(self)
+
+        lock_hotkey_row = QHBoxLayout()
+        lock_hotkey_row.addWidget(self.ed_os_lock_hotkey, 1)
+        lock_hotkey_row.addWidget(self.btn_record_os_lock_hotkey)
+        default_hotkey = {"darwin": "Command+Ctrl+Q", "win32": "Win+L"}.get(sys.platform)
+        if default_hotkey:
+            self.btn_default_os_lock_hotkey = QPushButton("Dùng phím mặc định")
+            self.btn_default_os_lock_hotkey.clicked.connect(
+                lambda: self.ed_os_lock_hotkey.setText(default_hotkey)
+            )
+            lock_hotkey_row.addWidget(self.btn_default_os_lock_hotkey)
+        form.addRow("Phím tắt khóa OS:", lock_hotkey_row)
+
         return w
+
+    def _start_os_lock_recording(self) -> None:
+        self.ed_os_lock_hotkey.setFocus()
+        self._recording_os_lock_hotkey = True
+        self.btn_record_os_lock_hotkey.setText("Bấm tổ hợp phím…")
+        self.ed_os_lock_hotkey.selectAll()
+
+    def _stop_os_lock_recording(self) -> None:
+        self._recording_os_lock_hotkey = False
+        self.btn_record_os_lock_hotkey.setText("Ghi phím")
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is not self.ed_os_lock_hotkey or not self._recording_os_lock_hotkey:
+            return super().eventFilter(watched, event)
+        if event.type() == QEvent.Type.FocusOut:
+            self._stop_os_lock_recording()
+        elif event.type() == QEvent.Type.ShortcutOverride:
+            event.accept()
+            return True
+        elif event.type() == QEvent.Type.KeyPress:
+            self._capture_os_lock_hotkey(event.key(), event.modifiers())
+            return True
+        return super().eventFilter(watched, event)
+
+    def _capture_os_lock_hotkey(self, key: int, modifiers: Qt.KeyboardModifier) -> None:
+        if key == Qt.Key.Key_Escape:
+            self._stop_os_lock_recording()
+            return
+        if not (Qt.Key.Key_A <= key <= Qt.Key.Key_Z or Qt.Key.Key_0 <= key <= Qt.Key.Key_9):
+            return
+
+        mod = Qt.KeyboardModifier
+        if sys.platform == "darwin":
+            # Qt maps the physical Command and Control keys to Ctrl and Meta on macOS.
+            names = ((mod.ControlModifier, "Command"), (mod.MetaModifier, "Ctrl"))
+        else:
+            meta = "Win" if sys.platform == "win32" else "Super"
+            names = ((mod.ControlModifier, "Ctrl"), (mod.MetaModifier, meta))
+        names += ((mod.AltModifier, "Alt"), (mod.ShiftModifier, "Shift"))
+        parts = [name for flag, name in names if modifiers & flag]
+        if parts:
+            self.ed_os_lock_hotkey.setText("+".join([*parts, chr(key)]))
+            self._stop_os_lock_recording()
 
     def _load_values(self, cfg: AppConfig) -> None:
         self.ed_passcode.setText(cfg.ghost_passcode)
@@ -263,6 +334,7 @@ class SettingsDialog(QDialog):
         self.chk_lock_tamper.setChecked(cfg.lock_os_on_tamper)
         self.sp_max_tamper.setValue(cfg.max_tamper_attempts)
         self.chk_lock_focus.setChecked(cfg.lock_os_on_focus_loss)
+        self.ed_os_lock_hotkey.setText(cfg.os_lock_hotkey)
 
     def _refresh_meme_count(self) -> None:
         p = Path(self.ed_memes_dir.text().strip()).expanduser()
@@ -334,6 +406,28 @@ class SettingsDialog(QDialog):
             )
             return
 
+        os_lock_hotkey = self.ed_os_lock_hotkey.text().strip()
+        if os_lock_hotkey and parse_os_lock_hotkey(os_lock_hotkey) is None:
+            QMessageBox.warning(
+                self,
+                "Phím tắt khóa OS không hợp lệ",
+                "Nhập tổ hợp gồm Ctrl, Alt, Shift hoặc Command/Win/Super và một chữ hoặc số."
+                " Ví dụ Command+Ctrl+Q.",
+            )
+            return
+
+        if os_lock_hotkey_conflicts(
+            os_lock_hotkey,
+            self.ed_arm_hk.text(),
+            self.ed_disarm_hk.text() if self.chk_disarm_hk.isChecked() else "",
+        ):
+            QMessageBox.warning(
+                self,
+                "Phím tắt khóa OS bị trùng",
+                "Chọn tổ hợp khác với phím tắt bật hoặc mở bẫy.",
+            )
+            return
+
         bt_addr = ""
         bt_name = ""
         idx = self.cb_bt_device.currentIndex()
@@ -373,6 +467,7 @@ class SettingsDialog(QDialog):
             lock_os_on_tamper=self.chk_lock_tamper.isChecked(),
             max_tamper_attempts=self.sp_max_tamper.value(),
             lock_os_on_focus_loss=self.chk_lock_focus.isChecked(),
+            os_lock_hotkey=os_lock_hotkey,
         )
         self.saved_config = self.config_manager.save(new_cfg)
         self.accept()
