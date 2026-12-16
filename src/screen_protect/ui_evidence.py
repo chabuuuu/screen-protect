@@ -128,7 +128,7 @@ class EvidenceDialog(QDialog):
             if inc.tamper_events
             else "  (Không có thao tác phá bẫy thêm)"
         )
-        os_lock_txt = "Có (Đã kích hoạt khóa hệ điều hành)" if inc.os_locked else "Không"
+        os_lock_txt = "Có (Đã gửi yêu cầu khóa hệ điều hành)" if inc.os_locked else "Không"
         self.txt_details.setPlainText(
             f"ID sự cố: {inc.id}\n"
             f"Thời gian: {inc.timestamp_iso.replace('T', ' ')}\n"

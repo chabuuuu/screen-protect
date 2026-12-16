@@ -67,6 +67,7 @@ class AppConfig:
     lock_os_on_tamper: bool = True
     max_tamper_attempts: int = 5
     lock_os_on_focus_loss: bool = True
+    os_lock_hotkey: str = ""
 
     def validated(self) -> "AppConfig":
         """Clamp and normalize configuration fields to safe bounds."""
@@ -99,6 +100,7 @@ class AppConfig:
             lock_os_on_tamper=bool(self.lock_os_on_tamper),
             max_tamper_attempts=max(1, min(30, int(self.max_tamper_attempts))),
             lock_os_on_focus_loss=bool(self.lock_os_on_focus_loss),
+            os_lock_hotkey=str(self.os_lock_hotkey or "").strip(),
         )
 
 

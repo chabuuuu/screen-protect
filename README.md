@@ -22,10 +22,9 @@ stateDiagram-v2
     ARMING --> DISARMED : Cancel (Esc / Cancel button)
     ARMING --> ARMED : Grace period expires (2.0s)
     ARMED --> DISARMED : Ghost Passcode ("kame") or Secret Hotkey
-    ARMED --> TRIGGERED : Click / Wheel / Mouse >= 15px / Wrong Key
+    ARMED --> TRIGGERED : Click / Wheel / Mouse >= 15px / Wrong Key / Focus lost
     TRIGGERED --> DISARMED : Ghost Passcode or Secret Hotkey
-    TRIGGERED --> OS_LOCK : Max tamper attempts (5) or Focus lost (Alt+Tab)
-    ARMED --> OS_LOCK : Focus lost (Alt+Tab / Meta)
+    TRIGGERED --> OS_LOCK : Further wrong key or click with shortcut / Max attempts / Focus lost
 ```
 
 ---
@@ -41,7 +40,27 @@ stateDiagram-v2
 - **Forgot-to-Lock Auto-Arm**:
   - **System Idle Timer**: Automatically arms stealth mode after `60s` of inactivity (Wayland D-Bus `ScreenSaver` / `Mutter.IdleMonitor`, X11 `libXss`, Windows `GetLastInputInfo`, macOS `CGEventSourceSecondsSinceLastEventType`).
   - **Bluetooth Proximity**: Optionally monitors your phone or headphones and auto-arms when you walk away from your desk.
-- **Anti-Bypass OS Lock Escalation**: Blocks `Alt+F4` / window close, detects window focus loss (`Alt+Tab`, `Meta`), counts repeated tampering (`5` wrong attempts default), and immediately locks the real OS session (`loginctl` / `LockWorkStation` / `CGSession`).
+- **Anti-Bypass OS Lock Escalation**: Blocks `Alt+F4` / window close, detects window focus loss (`Alt+Tab`, `Meta`), counts repeated tampering (`5` wrong attempts default), and can lock the real OS session after the warning (`loginctl` / `LockWorkStation` / `CGSession`).
+
+### Lock after the warning
+
+In **Settings → Tự Động & Bảo Vệ**, set **Phím tắt khóa OS** to the shortcut your OS
+already uses to lock the session. Click **Ghi phím** and press the chord to
+record it. On macOS and Windows, choose **Dùng phím mặc định** to fill in the
+system lock shortcut without pressing it. Other reserved chords can be typed
+into the field. Examples include `Command+Ctrl+Q` on macOS,
+`Win+L` on Windows, and `Super+L` on desktops where that shortcut locks the session.
+The first unauthorized interaction shows the warning. A subsequent wrong key
+or click requests the OS lock. Holding down the first key does not count as a
+second press. The secret passcode and secret disarm shortcut still work. Leave the field empty to use the
+existing tamper threshold and focus-loss settings.
+
+macOS locks the session directly for `Command+Ctrl+Q`. Other chords use System
+Events and may require Accessibility and Automation permissions. Windows uses its native lock for `Win+L` and
+requires the optional `hotkeys` package extra to send other chords. Linux uses
+`xdotool` under X11. On Wayland, or when sending the shortcut fails, the app
+uses the existing platform lock methods. Successfully sending a shortcut does
+not confirm that the configured key is bound to a lock action.
 
 ---
 
